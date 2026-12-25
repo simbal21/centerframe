@@ -1,0 +1,20 @@
+name: It works (or not) on my setup
+description: Tell me about your Mac and monitor, so the "Works with" list can grow
+labels: [setup]
+body:
+  - type: input
+    id: setup
+    attributes: {label: "Mac, macOS version, monitor", placeholder: "MacBook Air 13 M2, macOS 26.4, 34-inch ultrawide above it"}
+    validations: {required: true}
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      options:
+        - label: Frame and F3
+        - label: Shelves
+        - label: Tabs with the monitor
+        - label: Tabs on the MacBook alone
+  - type: textarea
+    id: notes
+    attributes: {label: "Anything odd?"}

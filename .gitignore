@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+build/
+dist/
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+.DS_Store
+
+# Agent worktrees (local only)
+.claude/

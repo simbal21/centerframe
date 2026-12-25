@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-linux:
+    name: Core tests + local-only check (Linux)
+    runs-on: ubuntu-24.04
+    container: swift:6.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Local-only check (self-test)
+        run: ./scripts/check-no-network.sh --self-test
+      - name: Local-only check
+        run: ./scripts/check-no-network.sh
+      - name: Core tests
+        run: swift test
+
+  app-macos:
+    name: App build + tests (macOS)
+    # The Liquid Glass tabs need the macOS 26 SDK.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Toolchain
+        run: |
+          xcode-select -p
+          swift --version
+      - name: Local-only check (bash 3.2 + BSD grep)
+        run: |
+          ./scripts/check-no-network.sh --self-test
+          ./scripts/check-no-network.sh
+      - name: Core tests
+        run: swift test
+      - name: Build universal app (ad-hoc signed)
+        run: ./scripts/build-app.sh
+      - name: No build paths in the app
+        run: |
+          if LC_ALL=C grep -rlaF "$HOME/" build/CenterFrame.app; then exit 1; fi
+      - name: Show bundle
+        run: |
+          lipo -info build/CenterFrame.app/Contents/MacOS/CenterFrame
+          codesign -dv build/CenterFrame.app
