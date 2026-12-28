@@ -6,7 +6,7 @@ Everything not described here is out of scope. Ideas for later are in the last s
 ## The idea
 
 A big external monitor becomes a second MacBook screen. In its middle sits a **frame** exactly the size of the
-MacBook's screen: you work there as on the laptop. What you don't need right now goes **aside**: onto a **shelf**
+MacBook's screen, in millimetres: you work there as on the laptop. What you don't need right now goes **aside**: onto a **shelf**
 beside the frame, or behind a **tab** at the screen edge that brings the window back when you point at it.
 **F3** moves the front window between the frame and the MacBook. Without a monitor the MacBook keeps the tabs.
 
@@ -36,7 +36,7 @@ All sizes are in points (pt), times in seconds (s) or milliseconds (ms).
   takes the keyboard focus from the app you work in (its tabs and overlays don't activate it); only its own Settings
   and Setup windows and the About panel come to the front, when you open them.
 - **App icon and version**: a drawn app icon (a monitor whose screen holds a MacBook-shaped frame and a shelf on each
-  side; `scripts/make-icon.sh`, checked in as `Resources/AppIcon.icns`); version 1.0, build number = commit count.
+  side; `scripts/make-icon.sh`, checked in as `Resources/AppIcon.icns`); version 1.1, build number = commit count.
 - **Menu bar icon** (a template image: a monitor with the frame and a shelf on each side): the frame alone, without
   the shelves, while focus mode is on; the warning triangle whenever Accessibility is missing (its
   tooltip says how many windows are out of sight, if any).
@@ -122,9 +122,13 @@ All sizes are in points (pt), times in seconds (s) or milliseconds (ms).
   through unplugging, reboots and rearranging.
 - **MacBook built-in display**: on from the start, **tabs only, on the left**, no frame and no side zones. Its frame
   is optional ("Frame on the MacBook"); then it behaves like a managed monitor.
-- **Frame size** = the MacBook screen minus its menu bar (not minus the Dock). Captured whenever the built-in display
-  is connected, stored with its scaling, so it also works in clamshell mode (presets for 14" and 16" MacBook Pro until
-  then). Optional height override. Always clamped to the monitor's usable area (visible frame inset by 8 pt).
+- **Frame size**: as large **on the desk** as the MacBook screen minus its menu bar (not minus the Dock), whatever
+  scaling either display uses (maintainer, 2026-12-28): the MacBook's points times the ratio of the two displays' points per
+  millimetre, both measured along the long side from the size the display reports. Where a size can't be believed
+  (missing, long side outside 200–2500 mm, more than 10 % off the picture's shape, or macOS' 72 dpi guess) the frame has as many points as the MacBook.
+  Captured whenever the built-in display is connected, stored with its scaling, so it also works in clamshell mode
+  (presets for 14" and 16" MacBook Pro until then). Optional height override, in points. Always clamped to the
+  monitor's usable area (visible frame inset by 8 pt).
 - **Position**: horizontally centred; vertical position adjustable (0 = top, 0.5 = middle, 1 = bottom).
 - **Side zones**: the rest left and right of the frame, full usable height, 8 pt gap; a side narrower than 160 pt
   has no zone. Recomputed on every display, Dock or menu bar change.
@@ -139,12 +143,13 @@ All sizes are in points (pt), times in seconds (s) or milliseconds (ms).
 - **Lines**: lines of all zones of the display under the cursor, readable on any wallpaper: a light line with a thin
   dark hairline on each side (white 60 % in a black 30 % edge; at full strength with Increase Contrast); the zone
   under the cursor (mouse only) is drawn stronger (white 95 %, 1.5 pt). Corners follow macOS window corners (16 pt).
-  No landing preview, no fills, except the tab band: on a monitor each side zone shows its **tab band** (§6) as a
-  rounded glass surface like macOS' tiling preview (the tabs' glass, §7, 20 pt corners, 4 pt inside
-  the band) with a tab-shaped placeholder at the lane. With the cursor in the band the glass brightens and opens to the
-  band's full size (0.18 s, only when that changes; with Reduce Motion a crossfade) and the placeholder turns accent colour.
+  No landing preview, no fills. A side zone is outlined where its windows will stand (beside the tab lane, §6).
+- **Drop boxes** (maintainer, 2026-12-28: tabs on the monitor as on the MacBook): while a window is moved on a monitor, the
+  MacBook's "Put in Tab" box (§11: same size, look and reach) stands at the outer edge of each side zone, vertically
+  centred. With the cursor in one it lights up and no zone is drawn stronger. Not in focus mode (every drop on a side is a tab
+  then), nor where windows can't hide (§9).
 - **Drop after a move** (60 ms after mouse-up):
-  - cursor in a side zone → the window goes onto that **shelf** (§6); in the zone's **tab band** it becomes a **tab**
+  - cursor in a side zone → the window goes onto that **shelf** (§6); in a **drop box** it becomes a **tab** of that side
     at once (behind a tab, wherever its size would fit, kept through a relaunch; letting it out and back never makes it a
     shelf window again, only dragging it out of the tab does);
   - elsewhere → **dock**: the window keeps its size and place; on each axis the edge closest to a zone line within
@@ -184,17 +189,16 @@ Windows are never moved back onto a shelf automatically: only a drop, ⇧F3 or r
 
 ## 6. Shelf
 
-- **Join**: a window dropped with the cursor in a side zone (or sent by ⇧F3). It is resized to the strip's width at
-  **4:3** (or its app's minimum) and stands flush with the strip's outer edge. **Its top stays where it was dropped**,
-  inside its part of the strip (below).
-- **Tab band** (maintainer, 2026-11-09): on a monitor each strip is in three: shelf above, **tab band in the middle**, shelf
-  below. The band is a third of the strip's height (at least three tabs tall), centred; the shelf parts keep 8 pt from
-  it, and a part shorter than 160 pt holds no window. Shelf windows stand only in the parts, never in the band: one
-  dropped nearer the upper part stands there, else in the lower; if its part has no room it tries the other, else it
-  goes behind a tab. A window kept taller than its part by its app (read twice) is learned as that minimum and goes behind a
-  tab too. A hand resize is held to its part's height. A window whose app minimum is taller than the biggest part, or wider than the strip, goes behind a
-  tab. A hand width never exceeds the strip's. In focus mode and on the MacBook alone the band is the whole strip.
-- **Calm placement**: windows keep their places. Only when windows would overlap or run past their part of the strip, the others
+- **Join**: a window dropped with the cursor in a side zone (or sent by ⇧F3). It is resized to the shelf's width at
+  **4:3** (or its app's minimum) and stands beside the tab lane (below). **Its top stays where it was dropped**.
+- **Tabs outside, windows beside them** (maintainer, 2026-12-28; before that a tab band cut each strip in the middle): on a
+  monitor the outer 64 pt of a side belong to the tabs (§7), top to bottom, also while there are none. The shelf is the
+  rest, one area of full height: a window stands at any height, and tabs and windows never cover each other. A shelf narrower than 160 pt
+  holds no windows, only tabs. A window kept taller than the shelf by its app (read twice) is learned as that minimum and goes
+  behind a tab, as does one whose minimum is wider or taller than the shelf, and those that don't fit even at their smallest heights (never the one just dropped). A
+  hand resize is held to the shelf's size. In focus mode and on the MacBook alone everything is tabs; where windows can't
+  hide (§9) the shelf is the whole strip.
+- **Calm placement**: windows keep their places. Only when windows would overlap or run past the shelf, the others
   move aside, just enough (12 pt gap), away from the window placed last, which stays. If the column can't hold them,
   heights shrink proportionally down to 160 pt each (or the app's minimum); overlap only if even that doesn't fit.
   A window leaving the shelf does not make the others close up.
@@ -222,7 +226,7 @@ Windows are never moved back onto a shelf automatically: only a drop, ⇧F3 or r
 
 ## 7. Tabs
 
-- **Who has a tab**: a too-wide shelf window on a monitor, every shelved window in focus mode, every window parked on
+- **Who has a tab**: on a monitor a window dropped into a drop box (§4) and one that doesn't fit the shelf (§6), every shelved window in focus mode, every window parked on
   the MacBook alone (§11).
 - **Look and place**: 48 pt wide, 140 pt tall (every tab of a lane the same height; in a lane too short for all of them
   every tab shrinks alike, below 72 pt if need be), 6 pt gap. A rounded pill (16 pt corners, concentric with
@@ -238,10 +242,10 @@ Windows are never moved back onto a shelf automatically: only a drop, ⇧F3 or r
   down). VoiceOver and the menus keep the full window title. Hovered: a faint highlight. **Its window out**: an accent wash and a short accent
   mark (3 × 28 pt) at the middle of the tab's inner edge, the side the window came out on. **Pinned** by a click (a window, or a group's fan): the same wash and mark in purple-pink (half system purple, half system pink, so it follows dark mode and Increase Contrast; wash 20 %, 26 % in dark mode, 30 % with Increase Contrast) instead of the accent colour. A mirror tab (below) shows its icon and text a
   little dimmed. The lane is 6 pt from the outer edge of the usable area (so a Dock on that side is never covered)
-  and is not reserved: on a monitor the unpinned tabs stand as one block centred in the **tab band** (§6), where no shelf
-  window ever is, in the order of their windows; a pinned tab stands at its window, wherever in the lane that is, and
+  and on a monitor no shelf window stands in it (§6): the unpinned tabs stand as one block centred in the lane, in the order
+  of their windows; a pinned tab stands at its window, wherever in the lane that is, and
   the others stand around it; with no free height left the last ones go into the automatic group **More** (below,
-  "Groups"). In focus mode and on the MacBook alone the whole lane is the band.
+  "Groups").
 - **Tab-window size**: a window keeps **the size it had when it was put into its tab** (maintainer, 2026-12-23: "just keep
   the size from dragging it in"), never larger than the usable area beside the lane. If the user resizes it while
   it is out of its tab, it keeps that size from then on (also through focus mode, relaunch and tear-out). Only a
@@ -500,7 +504,7 @@ automatic **app group**, or the automatic **More** of a lane without free height
 - **The mode** ("every desktop" or "own desktop") changes only once things are calm and a display came or went
   for good (§9), never for a display that blinks off on wake.
 - **Mirrors**: with more than one managed display, every managed display's left lane also shows the tabs of the other
-  displays' hidden windows; using a mirror brings the window out on that display. On a monitor they stand in the left strip's tab band like the native tabs; on the MacBook the whole lane.
+  displays' hidden windows; using a mirror brings the window out on that display. They stand in the lane like the native tabs.
 
 ## 8. Focus mode (⌃⇧F3)
 
@@ -662,4 +666,4 @@ since keeps its size; ⌘ = no restore. At most 64 windows remembered, memory on
 ## Later (not in this version)
 
 Custom layouts and dead areas (together), widgets for windows without a mini player (would need a change to D4),
-a drop target on the monitor's tab lane, Twin layout for ultrawide monitors. 
+Twin layout for ultrawide monitors. 

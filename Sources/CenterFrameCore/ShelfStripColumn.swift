@@ -1,40 +1,24 @@
-/// The shelf windows of a strip (SPEC §6): which part of the strip (above or below the tab band)
-/// each stands in, and how one part's column is packed. Pure; part of `ShelfStrip.layout`.
+/// The shelf windows of a strip (SPEC §6): which of them fit, and how the column is packed.
+/// Pure; part of `ShelfStrip.layout`.
 extension ShelfStrip {
-    /// Hands each column slot to a part of the strip: the one nearest where it was wished (its top
-    /// plus half its height), else the emptier one; the other part when that one has no room even
-    /// at the slots' floors. A slot no part holds is `overflow`: it goes behind a tab. With one
-    /// part (`mayHide` false: no tabs to go behind) every slot stays in it, as before.
-    static func assign(_ column: [Int], to parts: [ScreenRect], slots: [Slot], height: (Int) -> Double, floor: (Int) -> Double,
-                       mayHide: Bool) -> (assigned: [[Int]], overflow: [Int]) {
-        var assigned: [[Int]] = parts.map { _ in [] }
-        guard mayHide else {
-            if !assigned.isEmpty { assigned[0] = column }
-            return (assigned, assigned.isEmpty ? column : [])
+    /// The column slots that fit `height` at their floors, and those that don't (`overflow`: they go
+    /// behind a tab). The one placed last (`anchor`) is counted first, so what the user just dropped
+    /// stays. Without tabs to go behind (`mayHide` false) every slot stays.
+    static func fitting(_ column: [Int], height: Double, anchor: Int?, floor: (Int) -> Double,
+                        mayHide: Bool) -> (column: [Int], overflow: [Int]) {
+        guard mayHide else { return (column, []) }
+        var load = 0.0
+        var kept: Set<Int> = []
+        for index in column.filter({ $0 == anchor }) + column.filter({ $0 != anchor }) {
+            let need = floor(index) + (kept.isEmpty ? 0 : gap)
+            guard load + need <= height + 0.5 else { continue }
+            load += need
+            kept.insert(index)
         }
-        var load = Array(repeating: 0.0, count: parts.count)
-        var overflow: [Int] = []
-        for index in column {
-            var order = Array(parts.indices)
-            if let top = slots[index].top {
-                let middle = top + height(index) / 2
-                func distance(_ part: Int) -> Double { max(parts[part].minY - middle, middle - parts[part].maxY, 0) }
-                order.sort { distance($0) != distance($1) ? distance($0) < distance($1) : $0 < $1 }
-            } else {
-                order.sort { load[$0] != load[$1] ? load[$0] < load[$1] : $0 < $1 }
-            }
-            let need = floor(index)
-            if let part = order.first(where: { load[$0] + need + (assigned[$0].isEmpty ? 0 : gap) <= parts[$0].height + 0.5 }) {
-                load[part] += need + (assigned[part].isEmpty ? 0 : gap)
-                assigned[part].append(index)
-            } else {
-                overflow.append(index)
-            }
-        }
-        return (assigned, overflow)
+        return (column.filter { kept.contains($0) }, column.filter { !kept.contains($0) })
     }
 
-    /// One part's column: heights (shrunk together down to the floors when they don't all fit),
+    /// The column: heights (shrunk together down to the floors when they don't all fit),
     /// tops, and the frames, flush with the strip's outer edge. `size`: a slot's card size.
     static func packColumn(_ column: [Int], in part: ScreenRect, side: ShelfSide, slots: [Slot], anchor: Int?,
                            size: (Int) -> ScreenSize, minimum: (Int) -> ScreenSize, into result: inout [[ShelfPlacement]]) {

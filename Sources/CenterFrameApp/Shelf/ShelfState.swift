@@ -62,7 +62,7 @@ struct ShelvedWindow {
     /// Carried here behind its tab from a display that went away (`ShelfCarry`): the shelf and
     /// places it goes back to when that display is back. It stays behind a tab meanwhile.
     var carriedFrom: ShelfRecord.CarriedFrom?
-    /// Dropped into the tab band (SPEC §6): it stays behind a tab whatever the column would do.
+    /// Dropped into a monitor's drop box (SPEC §4): it stays behind a tab whatever the column would do.
     /// Kept in the record; gone when it leaves the shelf or is torn out of its tab.
     var asTab = false
     /// The user took its tab out of an automatic app group: it is no longer grouped by app. Memory

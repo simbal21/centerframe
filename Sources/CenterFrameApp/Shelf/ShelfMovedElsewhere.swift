@@ -51,7 +51,7 @@ extension ShelfController {
             // Its app settled its size in place (SPEC §6 "Always inside the strip"): larger than
             // the strip, it is laid out again, which learns its minimum and keeps it inside the
             // strip or puts it behind a tab.
-            if ShelfStrip.sticksOut(frame, strip: zone.rect, part: shelfPart(of: placed, on: key)) {
+            if ShelfStrip.sticksOut(frame, strip: shelfArea(of: key) ?? zone.rect) {
                 Log.shelf.notice("window \(id, privacy: .public) was made larger than asked by its app; laid out again")
                 scheduleLayout(key)
             }

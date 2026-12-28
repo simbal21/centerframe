@@ -70,7 +70,7 @@ enum TabLook {
     }
 }
 
-/// The surface a tab, the drop box, a tab band or the name field is made of, with `content` on it:
+/// The surface a tab, a drop box or the name field is made of, with `content` on it:
 /// `NSGlassEffectView`, the glass of the Dock and Control Center, from macOS 26 on; before that the
 /// popover material. It never takes the mouse; its owner does.
 @MainActor

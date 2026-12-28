@@ -21,11 +21,13 @@ enum DisplayService {
         for screen in screens {
             guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { continue }
             let id = CGDirectDisplayID(number.uint32Value)
+            let millimetres = CGDisplayScreenSize(id)
             let info = DisplayInfo(
                 identity: identity(of: id),
                 isBuiltIn: CGDisplayIsBuiltin(id) != 0,
                 frame: Coordinates.flipped(ScreenRect(screen.frame), primaryHeight: primaryHeight),
-                visibleFrame: Coordinates.flipped(ScreenRect(screen.visibleFrame), primaryHeight: primaryHeight)
+                visibleFrame: Coordinates.flipped(ScreenRect(screen.visibleFrame), primaryHeight: primaryHeight),
+                physicalSize: ScreenSize(width: millimetres.width, height: millimetres.height)
             )
             displays.append(info)
             names[info.identity.key] = screen.localizedName

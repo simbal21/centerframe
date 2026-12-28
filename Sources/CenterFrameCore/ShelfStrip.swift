@@ -53,7 +53,7 @@ public enum ShelfStrip {
     public static let stackOffset: Double = 44
     /// The shortest a window gets when the column is crowded: title bar plus some content.
     static let minSlotHeight: Double = 160
-    /// Shelf windows are the strip's width at 4:3.
+    /// Shelf windows are the shelf's width at 4:3.
     public static let aspect: Double = 0.75
     /// Stacking: a window dragged onto this top band of a shelf window and held still (within
     /// `stackHoldStillness`) for `stackHoldDelay` joins it as a stack.
@@ -194,15 +194,15 @@ public enum ShelfStrip {
         return (first.frame.minY, nil)
     }
 
-    /// Calm placement (SPEC §6): every window the strip's width at 4:3 (or its hand size, never
-    /// below its app's minimum), flush with the strip's outer edge, its top where it was put.
-    /// Only when windows would overlap or run past the strip are the others nudged, just enough
+    /// Calm placement (SPEC §6): every window the shelf's width at 4:3 (or its hand size, never
+    /// below its app's minimum), beside the tab lane on a monitor (`TabLane.shelfArea`), its top where it was put.
+    /// Only when windows would overlap or run past the shelf are the others nudged, just enough
     /// (`gap`), away from the `anchor` (the window placed last, which stays). If the column can't
     /// hold them, heights shrink proportionally down to `minSlotHeight` (or the minimum); overlap
     /// only if even that doesn't fit. Nothing closes up when a window leaves.
     ///
-    /// Behind tabs (only where `canHide`): a slot whose apps need more width than the strip
-    /// (+1 pt), a slot with a card carried from a gone display (`Card.staysBehindTab`), or every
+    /// Behind tabs (only where `canHide`): a slot whose apps need more room than the shelf
+    /// (+1 pt), one that doesn't fit even at the smallest heights, a slot with a card carried from a gone display (`Card.staysBehindTab`), or every
     /// slot with `allBehindTabs` (focus mode, the MacBook alone). Its tab
     /// stands in the lane at a height where no column window crosses it (in the automatic "More"
     /// group when there is none; a group the user made is one tab), and it comes out beside the
@@ -225,55 +225,53 @@ public enum ShelfStrip {
                               canHide: Bool, allBehindTabs: Bool = false,
                               tabSize standard: ScreenSize = TabLane.standardSize(macBookWidth: TabLane.defaultMacBookWidth),
                               slots: [Slot], anchor: Int? = nil, fixed: [ClosedRange<Double>] = []) -> Placed {
-        let width = strip.width.rounded(.down)
+        // On a monitor the tabs have the lane at the outer edge to themselves; shelf windows stand
+        // beside it. Elsewhere (focus mode, the MacBook alone, nowhere to hide) the strip is whole.
+        let hasLane = canHide && !allBehindTabs
+        let area = hasLane ? TabLane.shelfArea(strip: strip, side: side, display: visible) : strip
+        let width = (area?.width ?? 0).rounded(.down)
         func minimum(_ slot: Slot) -> ScreenSize {
             ScreenSize(width: slot.cards.compactMap { $0.minimum?.width }.max() ?? 0,
                        height: slot.cards.compactMap { $0.minimum?.height }.max() ?? 0)
         }
         func cascade(_ slot: Slot) -> Double { Double(max(slot.cards.count - 1, 0)) * stackOffset }
-        // On a monitor the strip has a tab band in the middle; shelf windows stand above or below
-        // it, each in one part. Without one (focus mode, the MacBook alone, nowhere to hide) the
-        // strip is one part.
-        let banded = canHide && !allBehindTabs
-        let band = TabLane.tabBand(strip: strip, allBehindTabs: !banded)
-        let parts = banded ? TabLane.shelfParts(strip: strip, band: band) : [strip]
-        let tallest = parts.map(\.height).max() ?? 0
+        let tallest = area?.height ?? 0
         let filled = slots.indices.filter { !slots[$0].cards.isEmpty }
-        func tooWide(_ index: Int) -> Bool { minimum(slots[index]).width > strip.width + 1 }
-        func tooTall(_ index: Int) -> Bool { parts.isEmpty || minimum(slots[index]).height + cascade(slots[index]) > tallest + 1 }
+        func tooWide(_ index: Int) -> Bool { minimum(slots[index]).width > (area?.width ?? 0) + 1 }
+        func tooTall(_ index: Int) -> Bool { area == nil || minimum(slots[index]).height + cascade(slots[index]) > tallest + 1 }
         func carried(_ index: Int) -> Bool { slots[index].cards.contains(where: \.staysBehindTab) }
         var behindTabs = Set(filled.filter { canHide && (allBehindTabs || tooWide($0) || tooTall($0) || carried($0)) })
 
         // A slot's size: its hand size, else the strip's width at 4:3; never below its apps'
         // minimums; never wider than the strip (without tabs to hide behind: the usable area) or
-        // taller than its biggest part. Every card of a stack has that one size.
+        // taller than it. Every card of a stack has that one size.
         func cardSize(_ index: Int) -> ScreenSize {
             let slot = slots[index]
             let hand = slot.cards.last?.shelfSize ?? slot.cards.compactMap(\.shelfSize).first
             let low = minimum(slot)
             let w = max(hand?.width ?? width, low.width)
             let h = max(hand?.height ?? (width * aspect).rounded(.down), low.height)
-            return ScreenSize(width: min(w, canHide ? strip.width : visible.width), height: min(h, tallest))
+            return ScreenSize(width: min(w, canHide ? width : visible.width), height: min(h, tallest))
         }
 
-        let handed = assign(filled.filter { !behindTabs.contains($0) }, to: parts, slots: slots,
-                            height: { cardSize($0).height + cascade(slots[$0]) },
-                            floor: { max(minSlotHeight, minimum(slots[$0]).height) + cascade(slots[$0]) }, mayHide: canHide && banded)
+        // More windows than fit even at their floors: the last ones go behind tabs.
+        let handed = fitting(filled.filter { !behindTabs.contains($0) }, height: tallest, anchor: anchor,
+                             floor: { max(minSlotHeight, minimum(slots[$0]).height) + cascade(slots[$0]) }, mayHide: hasLane)
         behindTabs.formUnion(handed.overflow)
 
         let empty = ScreenRect(x: 0, y: 0, width: 0, height: 0)
         var result: [[ShelfPlacement]] = slots.map { Array(repeating: ShelfPlacement(frame: empty, isBehindTab: false, hit: empty), count: $0.cards.count) }
-        for (part, column) in zip(parts, handed.assigned) {
-            packColumn(column, in: part, side: side, slots: slots, anchor: anchor.flatMap { column.contains($0) ? $0 : nil },
+        let column = handed.column
+        if let area {
+            packColumn(column, in: area, side: side, slots: slots, anchor: anchor.flatMap { column.contains($0) ? $0 : nil },
                        size: cardSize, minimum: { minimum(slots[$0]) }, into: &result)
         }
-        let column = handed.assigned.flatMap { $0 }
 
         // Behind tabs: their tabs in the lane (`placeBehindTabs`).
         let hidden = behindTabs.sorted().flatMap { index in slots[index].cards.indices.map { CardIndex(slot: index, card: $0) } }
         guard !hidden.isEmpty else { return Placed(placements: result, unpinned: [], hoverFits: true) }
         let decided = placeBehindTabs(hidden, slots: slots, strip: strip, side: side, visible: visible, standard: standard,
-                                      column: column.flatMap { result[$0].map(\.frame) }, band: band, fixed: fixed, into: &result)
+                                      column: column.flatMap { result[$0].map(\.frame) }, fixed: fixed, into: &result)
         return Placed(placements: result, unpinned: decided.unpinned, hoverFits: decided.hoverFits, squeezed: decided.squeezed,
                       fitScaled: decided.fitScaled)
     }
@@ -282,8 +280,7 @@ public enum ShelfStrip {
     /// slot's order uses it, so the cards can never swap on a later layout.
     public static func orderValue(top: Double, index: Int) -> Double { top + 0.01 * Double(index) }
 
-    /// The window under `point`: tabs first (they stand above the shelf windows, over the strip's
-    /// outer margin), then a stack's front card and its back cards' bands. Returns (slot, card).
+    /// The window under `point`: tabs first (they stand in their own lane at the outer edge), then a stack's front card and its back cards' bands. Returns (slot, card).
     public static func hitTest(_ point: ScreenPoint, in placements: [[ShelfPlacement]]) -> (slot: Int, card: Int)? {
         for (slot, cards) in placements.enumerated() {
             for card in cards.indices where cards[card].isBehindTab && cards[card].hit.contains(point) {
@@ -333,21 +330,20 @@ public enum ShelfStrip {
 
     /// Where a column window that sticks out of its strip belongs (SPEC §6 "Always inside the
     /// strip"): at the size it really has, flush with the strip's outer edge (a right strip:
-    /// x = strip.maxX − its width), its top moved up as far as needed to end inside `vertical`
-    /// (its part of the strip), never above it. A window wider than
+    /// x = strip.maxX − its width), its top moved up as far as needed to end inside it, never above
+    /// it. `strip`: where the shelf windows stand (on a monitor `TabLane.shelfArea`). A window wider than
     /// the strip then sticks out inward, toward the frame, never off the screen.
-    public static func contained(_ frame: ScreenRect, strip: ScreenRect, side: ShelfSide, vertical: ScreenRect) -> ScreenRect {
+    public static func contained(_ frame: ScreenRect, strip: ScreenRect, side: ShelfSide) -> ScreenRect {
         let x = side.outerEdgeIsLeft ? strip.minX : strip.maxX - frame.width
-        let y = max(min(frame.minY, vertical.maxY - frame.height), vertical.minY)
+        let y = max(min(frame.minY, strip.maxY - frame.height), strip.minY)
         return ScreenRect(x: x, y: y, width: frame.width, height: frame.height).alignedToPoints()
     }
 
-    /// Whether a column window sticks out of its strip (more than 2 pt): wider than the strip, or
-    /// past one of its edges, or (`part`: the part of the strip it belongs to, `TabLane.part(of:in:)`)
-    /// past the top or bottom of that part. It must be laid out again: contained, or behind a tab.
-    public static func sticksOut(_ frame: ScreenRect, strip: ScreenRect, part: ScreenRect? = nil) -> Bool {
-        let slack = strip.insetBy(dx: -2, dy: -2), rows = (part ?? strip).insetBy(dx: -2, dy: -2)
-        return frame.minX < slack.minX || frame.maxX > slack.maxX || frame.minY < rows.minY || frame.maxY > rows.maxY
+    /// Whether a column window sticks out of `strip` (where the shelf windows stand) by more than
+    /// 2 pt: it must be laid out again, contained or behind a tab.
+    public static func sticksOut(_ frame: ScreenRect, strip: ScreenRect) -> Bool {
+        let slack = strip.insetBy(dx: -2, dy: -2)
+        return frame.minX < slack.minX || frame.maxX > slack.maxX || frame.minY < slack.minY || frame.maxY > slack.maxY
     }
 
     /// Whether a window still stands on its shelf: where CenterFrame last put it (±4 pt) or only

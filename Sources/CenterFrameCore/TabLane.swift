@@ -1,9 +1,8 @@
 /// Tabs at the screen edge (SPEC §7): a window that waits out of sight is shown by a
 /// tab in a lane near the display's outer edge. Every tab of a lane is the same height (140 pt, shrunk alike when the lane is short),
 /// in the windows' order; hovering one brings its window out beside the lane at its tab-window size. The
-/// lane is NOT reserved (SPEC §7): shelf windows use the full strip, and tabs
-/// stand over the strip's outer margin at heights where no window is; with no such height left
-/// the last ones go into an automatic "More" group (`TabGroupFan`). Pure geometry.
+/// lane is reserved on a monitor (SPEC §7): shelf windows stand beside it (`shelfArea`); with no free
+/// height left (pinned tabs stand at their windows) the last ones go into an automatic "More" group (`TabGroupFan`). Pure geometry.
 public enum TabLane {
     /// The lane's distance from the display's outer edge, its width, and the space to the column.
     static let laneInset: Double = 6
@@ -13,32 +12,17 @@ public enum TabLane {
     /// Tab heights: never shorter than this (icon plus a bit), never taller than that.
     public static let minTab: Double = 72
     public static let maxTab: Double = 140
-    /// The tab band on a monitor (SPEC §6): this share of a strip's height, centred in it.
-    public static let bandShare: Double = 1.0 / 3
-    /// A shelf part shorter than this holds no window.
-    public static let minShelfPart: Double = 160
+    /// A side zone with less width than this beside its tab lane holds no window, only tabs.
+    static let minShelfWidth: Double = 160
 
-    /// The tab band of a strip: where unpinned tabs stand and no shelf window ever does. The whole
-    /// strip with `allBehindTabs` (focus mode, the MacBook alone); otherwise a third of it, at
-    /// least three tabs tall, centred.
-    public static func tabBand(strip: ScreenRect, allBehindTabs: Bool) -> ScreenRect {
-        guard !allBehindTabs else { return strip }
-        let height = min(strip.height, max(strip.height * bandShare, 3 * minTab + 2 * tabGap))
-        return ScreenRect(x: strip.minX, y: strip.midY - height / 2, width: strip.width, height: height)
-    }
-
-    /// The parts of a strip left for shelf windows: above and below the band, a `LayoutEngine.gap`
-    /// away from it; a part shorter than `minShelfPart` is left out.
-    public static func shelfParts(strip: ScreenRect, band: ScreenRect) -> [ScreenRect] {
-        let upper = ScreenRect(x: strip.minX, y: strip.minY, width: strip.width, height: band.minY - LayoutEngine.gap - strip.minY)
-        let lower = ScreenRect(x: strip.minX, y: band.maxY + LayoutEngine.gap, width: strip.width, height: strip.maxY - band.maxY - LayoutEngine.gap)
-        return [upper, lower].filter { $0.height >= minShelfPart }
-    }
-
-    /// The part a frame belongs to: the one nearest its middle (the first on a tie); nil without parts.
-    public static func part(of frame: ScreenRect, in parts: [ScreenRect]) -> ScreenRect? {
-        func distance(_ part: ScreenRect) -> Double { max(part.minY - frame.midY, frame.midY - part.maxY, 0) }
-        return parts.min { distance($0) < distance($1) }
+    /// Where the shelf windows of a monitor's strip stand (SPEC §6): the strip beside its tab lane,
+    /// full height, as far from the lane as a window out of its tab. nil: too narrow for windows.
+    public static func shelfArea(strip: ScreenRect, side: ShelfSide, display: ScreenRect) -> ScreenRect? {
+        let lane = lane(strip: strip, side: side, display: display)
+        let minX = side.outerEdgeIsLeft ? max(strip.minX, lane.maxX + laneGap) : strip.minX
+        let maxX = side.outerEdgeIsLeft ? strip.maxX : min(strip.maxX, lane.minX - laneGap)
+        guard maxX - minX >= minShelfWidth else { return nil }
+        return ScreenRect(x: minX, y: strip.minY, width: maxX - minX, height: strip.height)
     }
 
     /// The lane: a narrow column near the outer edge along the strip. `display` is the display's

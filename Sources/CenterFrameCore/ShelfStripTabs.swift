@@ -13,11 +13,9 @@ extension ShelfStrip {
     ///   their tab, the oldest first (`unpinned`); never the anchor.
     /// - A hovered window comes out only in the gap its tab's middle lies in (`hoverFits`).
     static func placeBehindTabs(_ hidden: [CardIndex], slots: [Slot], strip: ScreenRect, side: ShelfSide, visible: ScreenRect,
-                                standard: ScreenSize, column: [ScreenRect], band: ScreenRect, fixed: [ClosedRange<Double>],
+                                standard: ScreenSize, column: [ScreenRect], fixed: [ClosedRange<Double>],
                                 into result: inout [[ShelfPlacement]]) -> (unpinned: [CardIndex], hoverFits: Bool, squeezed: Bool, fitScaled: Set<CardIndex>) {
         let lane = TabLane.lane(strip: strip, side: side, display: visible)
-        // Unpinned tabs stand in the band (the whole lane when there is none); pinned ones, at their windows.
-        let bandLane = ScreenRect(x: lane.minX, y: band.minY, width: lane.width, height: band.height)
         func card(_ at: CardIndex) -> Card { slots[at.slot].cards[at.card] }
         let sizes = hidden.map { at in
             let it = card(at)
@@ -78,7 +76,7 @@ extension ShelfStrip {
             if let group = it.tabGroup { members[group, default: []].append((it.groupPosition, local)) }
         }
         let ids = members.keys.sorted()
-        let arranged = TabLane.arrange(lane: bandLane, heights: rest.map { sizes[$0].height },
+        let arranged = TabLane.arrange(lane: lane, heights: rest.map { sizes[$0].height },
                                        tops: rest.map { slots[hidden[$0].slot].tabTop ?? slots[hidden[$0].slot].top },
                                        avoiding: blocked, groups: ids.map { members[$0]!.sorted { $0.position < $1.position }.map(\.order) },
                                        fanArea: lane.minY...lane.maxY, apps: rest.map { card(hidden[$0]).app },

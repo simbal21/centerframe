@@ -235,7 +235,7 @@ enum SetupSteps {
         ])
     }
 
-    /// Tabs: the drawing, pointing and clicking, focus mode, the MacBook's drop box, the menu bar.
+    /// Tabs: the drawing, pointing and clicking, focus mode, the drop box, the menu bar.
     private static func tabs() -> NSView {
         let footer = footnote("F3 works whether the top row of keys is set to F-keys or to media keys.")
         let menuBar = InfoRow(image: StatusIcon.image(.normal),
@@ -244,7 +244,7 @@ enum SetupSteps {
             SetupPicture(.tabs),
             paragraph("A window can wait behind a tab at the screen edge. Point at a tab to see its window; click it to work in it."),
             InfoRow(symbol: "eye.slash", text: "Focus mode: every shelf goes behind tabs, and back.", keys: [key(.focusMode)]),
-            InfoRow(symbol: "laptopcomputer", text: "On the MacBook: move any window and drop it on the box that appears at the left edge."),
+            InfoRow(symbol: "sidebar.squares.left", text: "Move any window and drop it on the box that appears at the edge: left on the MacBook, both sides on a monitor."),
             menuBar,
             footer,
         ], spacingAfter: [menuBar: beforeNote])

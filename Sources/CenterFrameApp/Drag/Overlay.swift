@@ -3,12 +3,14 @@ import QuartzCore
 import CenterFrameCore
 
 /// Draws the zones as lines while a window is dragged: every zone faint, the zone under the
-/// cursor a little stronger, and on a monitor the frosted-glass tab bands of the side zones.
+/// cursor a little stronger.
 /// One click-through panel per display, shown above windows on every Space.
 @MainActor
 final class OverlayController {
     private var panels: [String: OverlayPanel] = [:]
     private let model: AppModel
+    /// The zones as drawn: a side zone is outlined where its windows stand (`ShelfController.outlined`).
+    var outlined: (([Zone], DisplayInfo) -> [Zone])?
 
     init(model: AppModel) {
         self.model = model
@@ -26,20 +28,11 @@ final class OverlayController {
         let display: DisplayInfo
         let zones: [Zone]
         let highlighted: ZoneID?
-        /// The tab bands of the side zones (SPEC §6).
-        var bands: [Band] = []
-    }
-
-    /// One tab band: its rect, the lane its placeholder tab stands in, and whether the cursor is in it.
-    struct Band: Equatable {
-        let rect: ScreenRect
-        let lane: ScreenRect
-        let hot: Bool
     }
 
     /// Shows the zones of one display and hides the overlay on all others.
-    func show(display: DisplayInfo, zones: [Zone], highlighted: ZoneID?, bands: [Band] = []) {
-        show([Lines(display: display, zones: zones, highlighted: highlighted, bands: bands)])
+    func show(display: DisplayInfo, zones: [Zone], highlighted: ZoneID?) {
+        show([Lines(display: display, zones: zones, highlighted: highlighted)])
     }
 
     /// Shows the zones of several displays at once (the setup assistant's preview) and hides the
@@ -53,6 +46,7 @@ final class OverlayController {
 
     private func present(_ lines: Lines) {
         let display = lines.display
+        let zones = outlined?(lines.zones, display) ?? lines.zones
         let key = display.identity.key
         let panel = panels[key] ?? OverlayPanel()
         panels[key] = panel
@@ -64,13 +58,9 @@ final class OverlayController {
         func local(_ r: ScreenRect) -> CGRect {
             CGRect(x: r.minX - display.frame.minX, y: r.minY - display.frame.minY, width: r.width, height: r.height)
         }
-        func localScreen(_ r: ScreenRect) -> ScreenRect {
-            ScreenRect(x: r.minX - display.frame.minX, y: r.minY - display.frame.minY, width: r.width, height: r.height)
-        }
         panel.overlayView.update(
-            outlines: lines.zones.map { local($0.rect) },
-            highlight: lines.highlighted.flatMap { id in lines.zones.first { $0.id == id } }.map { local($0.rect) },
-            bands: lines.bands.map { Band(rect: localScreen($0.rect), lane: localScreen($0.lane), hot: $0.hot) }
+            outlines: zones.map { local($0.rect) },
+            highlight: lines.highlighted.flatMap { id in zones.first { $0.id == id } }.map { local($0.rect) }
         )
         if !panel.isVisible || panel.alphaValue < 1 {
             if !panel.isVisible { panel.alphaValue = 0 }
@@ -132,25 +122,19 @@ final class OverlayPanel: NSPanel {
 
 /// Draws the zones as lines that read on any wallpaper: a light line with a thin dark hairline
 /// on both sides of it, like the mouse pointer's outline; the zone under the cursor stronger. No
-/// fills (SPEC §4) except the tab band, which is frosted glass (`OverlayBandView`, SPEC §6).
+/// fills (SPEC §4).
 /// Increase Contrast draws the lines at full strength; the widths and colours are set again whenever
 /// the display options or the appearance change (MACOS.md fact 126). The lines never animate, so they never lag.
 final class OverlayView: NSView {
     /// macOS 27 window corners (MACOS.md fact 164): a zone outlines where a window will sit.
     private static let cornerRadius: CGFloat = 20
-    /// Holds the tab bands; below `linesHost`, so the zone lines always stay on top.
-    private let bandHost = NSView()
-    /// Hosts `container`; added after `bandHost`, so it is the upper sibling.
-    private let linesHost = NSView()
     /// Holds all drawn zone layers.
     private let container = CALayer()
-    private var bandViews: [OverlayBandView] = []
     /// Per zone: the dark hairline (a wider stroke under the line) and the light line on top.
     private var halos: [CAShapeLayer] = []
     private var lines: [CAShapeLayer] = []
     private var lastOutlines: [CGRect] = []
     private var lastHighlight: CGRect?
-    private var lastBands: [OverlayController.Band] = []
 
     // Not flipped, and no flipped layers: the zone rects are converted to the layer's
     // bottom-left space by hand in `update`. Relying on AppKit to flip hand-made layers drew
@@ -160,12 +144,7 @@ final class OverlayView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         container.isGeometryFlipped = false
-        for host in [bandHost, linesHost] {
-            host.wantsLayer = true
-            host.autoresizingMask = [.width, .height]
-            addSubview(host)
-        }
-        linesHost.layer?.addSublayer(container)
+        layer?.addSublayer(container)
         NotificationCenter.default.addObserver(self, selector: #selector(displayOptionsChanged),
                                                name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
@@ -208,11 +187,10 @@ final class OverlayView: NSView {
 
     /// `highlight` is the zone under the cursor, drawn a little stronger. There is no landing
     /// outline: the window itself shows where it is (maintainer, 2026-10-25).
-    func update(outlines: [CGRect], highlight: CGRect?, bands: [OverlayController.Band] = []) {
-        guard outlines != lastOutlines || highlight != lastHighlight || bands != lastBands else { return }
+    func update(outlines: [CGRect], highlight: CGRect?) {
+        guard outlines != lastOutlines || highlight != lastHighlight else { return }
         lastOutlines = outlines
         lastHighlight = highlight
-        lastBands = bands
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -239,20 +217,6 @@ final class OverlayView: NSView {
             }
         }
         CATransaction.commit()
-        while bandViews.count < bands.count {
-            let view = OverlayBandView()
-            bandHost.addSubview(view)
-            bandViews.append(view)
-        }
-        for i in bandViews.indices {
-            guard i < bands.count else {
-                bandViews[i].clear()
-                continue
-            }
-            let band = bands[i]
-            let frame = toLayer(band.rect.cgRect)
-            bandViews[i].place(frame: frame, laneX: band.lane.minX - band.rect.minX, laneWidth: band.lane.width, hot: band.hot)
-        }
         restyle()
     }
 

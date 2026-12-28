@@ -13,20 +13,20 @@ struct ShelfCalmTests {
     }
 
     @Test func aWindowUpToTheFullStripWidthStaysVisibleAtTheOuterEdge() {
-        // Safari keeps at least 574 pt; the strip is 604 pt and fully usable.
-        let r = place([one(-1300, min: ScreenSize(width: 574, height: 0))], anchor: 0)
+        // The strip is 604 pt; beside the tab lane 556 pt are left for windows.
+        let r = place([one(-1300, min: ScreenSize(width: 540, height: 0))], anchor: 0)
         #expect(!r[0][0].isBehindTab)
-        #expect(r[0][0].frame.width == 604)   // the strip's width; the app's 574 minimum fits
-        #expect(r[0][0].frame.minX == strip.minX)   // outer edge on the strip's outer edge
-        // Wider than the whole strip: behind a tab.
+        #expect(r[0][0].frame.width == 556)   // the shelf's width; the app's 540 minimum fits
+        #expect(r[0][0].frame.minX == -569)   // right beside the tab lane
+        // Wider than the shelf: behind a tab.
         let wide = place([one(-1300, min: ScreenSize(width: 680, height: 0))], anchor: 0)
         #expect(wide[0][0].isBehindTab)
     }
 
     @Test func aDroppedWindowStaysWhereItWasDropped() {
-        // Dropped in the upper part (above the tab band): it stays at its top, the full strip width.
+        // It stays at its top, the full width of the shelf.
         let r = place([one(-1600)], anchor: 0)
-        #expect(r[0][0].frame == ScreenRect(x: -617, y: -1600, width: 604, height: 453))
+        #expect(r[0][0].frame == ScreenRect(x: -569, y: -1600, width: 556, height: 417))
     }
 
     @Test func droppedTooLowIsPulledInsideTheStrip() {
@@ -35,7 +35,7 @@ struct ShelfCalmTests {
     }
 
     @Test func overlappingNeighboursAreNudgedNotResorted() {
-        // A; B dropped overlapping A's lower half (both in the upper part): B stays, A moves up just enough.
+        // A; B dropped overlapping A's lower half : B stays, A moves up just enough.
         func small(_ top: Double) -> ShelfStrip.Slot { ShelfStrip.Slot(cards: [ShelfStrip.Card(shelfSize: ScreenSize(width: 604, height: 200))], top: top) }
         let r = place([small(-1500), small(-1400)], anchor: 1)
         #expect(r[1][0].frame.minY == -1400)
@@ -48,7 +48,7 @@ struct ShelfCalmTests {
     }
 
     @Test func noReflowWhenOneLeaves() {
-        // Two windows (one above the tab band, one below) stay put (no closing up).
+        // Two windows stay put (no closing up).
         let r = place([one(-1646), one(-500)])
         #expect(r[0][0].frame.minY == -1646 && r[1][0].frame.minY == -500)
     }
@@ -66,12 +66,12 @@ struct ShelfCalmTests {
         let r = place([one(-1646), one(-1000, min: ScreenSize(width: 680, height: 503)), one(-600, min: ScreenSize(width: 540, height: 300))], anchor: 1)
         #expect(r[1][0].isBehindTab)
         #expect(!r[0][0].isBehindTab && !r[2][0].isBehindTab)   // 540 fits the strip: not dragged behind a tab
-        // Windows keep the whole strip; the tab sits at a height where no window is.
-        #expect(r[0][0].frame.minX == strip.minX)
+        // The tab stands in its lane, the windows beside it.
+        #expect(r[0][0].frame.minX == -569)
         let tab = r[1][0].hit
         for slot in [0, 2] {
             let f = r[slot][0].frame
-            #expect(tab.maxY <= f.minY || tab.minY >= f.maxY)
+            #expect(tab.intersection(f) == nil)
         }
     }
 
@@ -111,7 +111,7 @@ struct ShelfRound4Tests {
     @Test func aWindowResizedByHandKeepsItsSize() {
         let card = ShelfStrip.Card(shelfSize: ScreenSize(width: 500, height: 400))
         let r = place([ShelfStrip.Slot(cards: [card], top: -1600)])
-        #expect(r[0][0].frame == ScreenRect(x: -617, y: -1600, width: 500, height: 400))
+        #expect(r[0][0].frame == ScreenRect(x: -569, y: -1600, width: 500, height: 400))
     }
 
     @Test func cardsOfAStackHaveOneSize() {
@@ -132,7 +132,7 @@ struct ShelfRound4Tests {
 
 }
 
-@Suite("Full strip: tabs find free heights")
+@Suite("Tabs and windows side by side")
 struct FullStripTests {
     private let display = ScreenRect(x: -633, y: -1692, width: 3008, height: 1692)
     private let strip = ScreenRect(x: -617, y: -1646, width: 604, height: 1630)
@@ -142,9 +142,9 @@ struct FullStripTests {
         ShelfStrip.place(strip: strip, side: .left, visible: display, canHide: true, slots: slots, anchor: nil)
     }
 
-    @Test func windowsReachTheOuterEdgeEvenWithTabs() {
+    @Test func windowsStandBesideTheTabs() {
         let r = place([ShelfStrip.Slot(cards: [ShelfStrip.Card()], top: -1646), ShelfStrip.Slot(cards: [wide], top: -500)])
-        #expect(r[0][0].frame.minX == strip.minX && r[0][0].frame.width == 604)
+        #expect(r[0][0].frame.minX == -569 && r[0][0].frame.width == 556)
         #expect(r[1][0].isBehindTab && r[1][0].group == nil)
     }
 
@@ -152,22 +152,20 @@ struct FullStripTests {
         let r = place([ShelfStrip.Slot(cards: [ShelfStrip.Card()], top: -1646),
                        ShelfStrip.Slot(cards: [wide], top: -1500)])
         let win = r[0][0].frame, tab = r[1][0].hit
-        #expect(tab.maxY <= win.minY || tab.minY >= win.maxY)
+        #expect(tab.intersection(win) == nil)
     }
 
-    @Test func manyTabsAndWindowsKeepTheTabsInTheBand() {
-        // Two windows (above and below the band) and eight tabs: the tabs share the band, shrunk
-        // together, never over each other or over a window.
-        let band = TabLane.tabBand(strip: strip, allBehindTabs: false)
+    @Test func manyTabsAndWindowsKeepApart() {
+        // Two windows and eight tabs: the tabs share the lane, shrunk together if need be, never
+        // over each other or over a window.
         let high = ShelfStrip.Card(shelfSize: ScreenSize(width: 604, height: 400))
         let slots = [ShelfStrip.Slot(cards: [high], top: -1646), ShelfStrip.Slot(cards: [high], top: -420)]
             + Array(repeating: ShelfStrip.Slot(cards: [wide], top: nil), count: 8)
         let r = place(slots)
         let tabs = r.dropFirst(2).map { $0[0].hit }.sorted { $0.minY < $1.minY }
-        #expect(tabs.allSatisfy { $0.minY >= band.minY - 1 && $0.maxY <= band.maxY + 1 })
         #expect(zip(tabs, tabs.dropFirst()).allSatisfy { $0.0.maxY <= $0.1.minY })
         for window in [r[0][0].frame, r[1][0].frame] {
-            for tab in tabs { #expect(tab.maxY <= window.minY || tab.minY >= window.maxY) }
+            for tab in tabs { #expect(tab.intersection(window) == nil) }
         }
     }
 }
@@ -269,19 +267,19 @@ struct ShelfStripGeometryTests {
         let right = ScreenRect(x: 1762, y: -1684, width: 624, height: 1676)
         let grown = ScreenRect(x: right.maxX - 624, y: -1300, width: 800, height: 600)
         #expect(ShelfStrip.sticksOut(grown, strip: right))
-        let inside = ShelfStrip.contained(grown, strip: right, side: .right, vertical: right)
+        let inside = ShelfStrip.contained(grown, strip: right, side: .right)
         // Flush with the outer (right) edge at its real width: x = strip.maxX − width.
         #expect(inside == ScreenRect(x: right.maxX - 800, y: -1300, width: 800, height: 600))
         #expect(inside.maxX == right.maxX)
         // Left strip: flush with the left edge; too low: moved up into the strip.
         let left = ScreenRect(x: -622, y: -1684, width: 624, height: 1676)
         let low = ScreenRect(x: -600, y: -300, width: 624, height: 468)
-        let up = ShelfStrip.contained(low, strip: left, side: .left, vertical: left)
+        let up = ShelfStrip.contained(low, strip: left, side: .left)
         #expect(up.minX == left.minX && up.maxY == left.maxY)
         // A window that fits stands inside.
         #expect(!ShelfStrip.sticksOut(ScreenRect(x: -622, y: -1300, width: 624, height: 468), strip: left))
         // Taller than the strip: its top at the strip's top, never above it.
-        let tall = ShelfStrip.contained(ScreenRect(x: -622, y: -1300, width: 600, height: 2000), strip: left, side: .left, vertical: left)
+        let tall = ShelfStrip.contained(ScreenRect(x: -622, y: -1300, width: 600, height: 2000), strip: left, side: .left)
         #expect(tall.minY == left.minY)
     }
 }

@@ -10,6 +10,7 @@ extension ShelfController {
     /// or goes behind a tab). While the app settles, and when nothing is learned, the window is
     /// kept inside its strip (`settle`): on a right strip never past the screen edge.
     func learnMinimum(_ window: WindowRef, id: CGWindowID, key: ShelfKey, target: ScreenRect, strip: ScreenRect) async -> Bool {
+        let area = shelfArea(of: key) ?? strip
         func stillHere() -> Bool { book.shelf(of: id) == key && !motion.isMoving(id) && id != draggingWindow }
         func tooBig(_ size: ScreenSize?) -> Bool {
             guard let size else { return false }
@@ -23,13 +24,13 @@ extension ShelfController {
         // settle before calling anything the app's minimum.
         if tooBig(first) {
             await worker.setFrame(window, to: target)
-            _ = await settle(window, id: id, key: key, strip: strip, vertical: shelfPart(of: target, on: key) ?? strip)
+            _ = await settle(window, id: id, key: key, area: area)
             try? await Task.sleep(for: .milliseconds(450))
             guard stillHere() else { return false }
             second = await worker.reportedFrame(of: window)?.size
             // Still changing, and still too big: once more, so it is never left undecided.
             if MinimumLearning.needsAnotherRead(target: target.size, first: first, second: second) {
-                _ = await settle(window, id: id, key: key, strip: strip, vertical: shelfPart(of: target, on: key) ?? strip)
+                _ = await settle(window, id: id, key: key, area: area)
                 try? await Task.sleep(for: .milliseconds(450))
                 guard stillHere() else { return false }
                 first = second
@@ -51,28 +52,26 @@ extension ShelfController {
         default:
             break
         }
-        // Contained in its part of the strip (above or below the tab band). Still taller than that
-        // part after a pause: its app keeps it so; that size is its minimum, and it goes behind a tab.
-        let part = shelfPart(of: target, on: key) ?? strip
-        let now = await settle(window, id: id, key: key, strip: strip, vertical: part)
-        if let now, ShelfStrip.sticksOut(now, strip: strip, part: part), now.height > part.height + 2 {
+        // Contained in the shelf. Still taller than that after a pause: its app keeps it so; that size is its minimum, and it goes behind a tab.
+        let now = await settle(window, id: id, key: key, area: area)
+        if let now, now.height > area.height + 2 {
             try? await Task.sleep(for: .milliseconds(450))
-            guard stillHere(), let again = await worker.reportedFrame(of: window), again.height > part.height + 2,
+            guard stillHere(), let again = await worker.reportedFrame(of: window), again.height > area.height + 2,
                   minimums.apply(.learn(again.size), window: id, on: key) else { return changed }
-            Log.shelf.notice("window \(id, privacy: .public) stays taller than its part of the strip; it goes behind a tab")
+            Log.shelf.notice("window \(id, privacy: .public) stays taller than its shelf; it goes behind a tab")
             return true
         }
         return changed
     }
 
     /// Keeps a column window that its app made larger than asked inside its strip (SPEC §6
-    /// "Always inside the strip"): at its real size, flush with the strip's outer edge (a right
-    /// strip: x = strip.maxX − its width), inside `vertical`. Notes where it stands then
+    /// "Always inside the strip"): at its real size, flush with the outer edge of the shelf's
+    /// `area` (on the right: x = area.maxX − its width). Notes where it stands then
     /// (Accessibility read, fact 2) and returns it; nil when the app did not answer.
-    func settle(_ window: WindowRef, id: CGWindowID, key: ShelfKey, strip: ScreenRect, vertical: ScreenRect) async -> ScreenRect? {
+    func settle(_ window: WindowRef, id: CGWindowID, key: ShelfKey, area: ScreenRect) async -> ScreenRect? {
         guard let actual = await worker.reportedFrame(of: window) else { return nil }
         guard book.shelf(of: id) == key, shelved[id]?.tab == nil, !ledger.isHidden(id), id != draggingWindow else { return actual }
-        let inside = ShelfStrip.contained(actual, strip: strip, side: key.side, vertical: vertical)
+        let inside = ShelfStrip.contained(actual, strip: area, side: key.side)
         guard !Snapping.matches(inside, actual, tolerance: 2), !motion.isMoving(id) else {
             notePlaced(id, at: actual)
             return actual

@@ -87,14 +87,10 @@ extension ShelfController {
 
     // MARK: Mirrors
 
-    /// A display's home lane for tabs: the left lane of its (virtual or real) left strip, cut to
-    /// the strip's tab band on a monitor (SPEC §6); `full`: the whole lane.
-    private func homeLane(of display: DisplayInfo) -> (lane: ScreenRect, strip: ScreenRect, full: ScreenRect)? {
-        let key = ShelfKey(display: display.identity.key, side: .left)
-        guard model.isManaged(display), let zone = zone(for: key) else { return nil }
-        let full = TabLane.lane(strip: zone.rect, side: .left, display: display.visibleFrame)
-        guard let band = band(of: key) else { return (full, zone.rect, full) }
-        return (ScreenRect(x: full.minX, y: band.minY, width: full.width, height: band.height), zone.rect, full)
+    /// A display's home lane for tabs: the left lane of its (virtual or real) left strip.
+    private func homeLane(of display: DisplayInfo) -> (lane: ScreenRect, strip: ScreenRect)? {
+        guard model.isManaged(display), let zone = zone(for: ShelfKey(display: display.identity.key, side: .left)) else { return nil }
+        return (TabLane.lane(strip: zone.rect, side: .left, display: display.visibleFrame), zone.rect)
     }
 
     /// Rebuilds the mirrors: on each managed display's left lane, a tab for every window that is
@@ -128,7 +124,7 @@ extension ShelfController {
                 let ids = groupMembers.keys.sorted()
                 let groups = ids.map { groupMembers[$0]!.sorted { $0.position < $1.position }.map(\.offset) }
                 var arranged = TabLane.arrangeForeign(lane: home.lane, heights: heights, tops: wishes, windows: blocked, nativeTabs: native,
-                                                        groups: groups, fanArea: home.full.minY...home.full.maxY, apps: apps)
+                                                        groups: groups, fanArea: home.lane.minY...home.lane.maxY, apps: apps)
                 // Calm only while it fits: where the lane's own tabs moved onto a mirror's old place
                 // (they re-centre when one joins), the mirrors are placed afresh in the free gaps.
                 let collides = arranged.rects.contains { mirror in
@@ -136,7 +132,7 @@ extension ShelfController {
                 }
                 if collides {
                     arranged = TabLane.arrangeForeign(lane: home.lane, heights: heights, tops: foreign.map { _ in nil }, windows: blocked,
-                                                        nativeTabs: native, groups: groups, fanArea: home.full.minY...home.full.maxY, apps: apps)
+                                                        nativeTabs: native, groups: groups, fanArea: home.lane.minY...home.lane.maxY, apps: apps)
                 }
                 let marks = TabLane.marks(arranged, ids: ids)
                 for (index, (id, info)) in foreign.enumerated() {

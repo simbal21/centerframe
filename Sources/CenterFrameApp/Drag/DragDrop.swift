@@ -42,7 +42,7 @@ extension DragController {
                 // Recompute from where the user actually let go; only edges that moved stick.
                 guard let display = Displays.display(for: final, in: model.displays),
                       case let .success(layout)? = model.layout(for: display) else { return }
-                let rect = Snapping.resizePlacement(start: resizeStart, current: final, zones: layout.zones).alignedToPoints()
+                let rect = Snapping.resizePlacement(start: resizeStart, current: final, zones: lines(layout, on: display)).alignedToPoints()
                 guard !Snapping.matches(rect, final, tolerance: 0.5),
                       let window = await findWindow(finalHit, matching: final) else { return }
                 // The user chose this size; a later drag-out keeps it.
@@ -94,7 +94,7 @@ extension DragController {
             shelves?.release(finalHit.id)
             if finalTarget.kind == .keepSize, case let .success(layout)? = model.layout(for: finalTarget.display) {
                 // Recompute from where the window really ended up, not where it was last seen.
-                let rect = Snapping.dockPlacement(window: final, lines: layout.zones).alignedToPoints()
+                let rect = Snapping.dockPlacement(window: final, lines: lines(layout, on: finalTarget.display)).alignedToPoints()
                 finalTarget = Target(display: finalTarget.display, zone: finalTarget.zone, rect: rect, kind: .keepSize)
             }
             if finalTarget.kind == .keepSize, Snapping.matches(finalTarget.rect, final, tolerance: 0.5) { return }

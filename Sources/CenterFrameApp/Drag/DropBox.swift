@@ -2,14 +2,16 @@ import AppKit
 import QuartzCore
 import CenterFrameCore
 
-/// The MacBook's drop box (SPEC §11): while a window is dragged on a display that is "tabs
-/// only" (or not switched on), a small rounded box with a sidebar symbol and
-/// "Put in Tab" appears at its left edge, vertically centred.
+/// A drop box (SPEC §4, §11): while a window is dragged, a small rounded box with a sidebar symbol
+/// and "Put in Tab" appears at the display's outer edge, vertically centred: on the left on the
+/// MacBook ("tabs only", or not switched on), on each side with a shelf on a monitor. One
+/// controller per side.
 /// With the cursor inside it lights up in the accent colour and grows a little (a soft spring, one gentle pulse): release
 /// now and the window becomes a tab. Click-through, above windows, on every Space; it fades away
 /// when the drag ends. The geometry (where it is, what counts as inside) is `TabsOnly`.
 @MainActor
 final class DropBoxController {
+    private let side: ShelfSide
     private var panel: DropBoxPanel?
     private var highlighted = false
     /// Whether the box is meant to be on screen (shown and not hidden since). Not read from the
@@ -29,10 +31,12 @@ final class DropBoxController {
     private static let fadeOut: TimeInterval = 0.16
     private static let pulsePeak = 0.06
 
-    /// The panel frame (AppKit) for a scale: grown around the centre, never past the display's left edge.
+    init(side: ShelfSide) { self.side = side }
+
+    /// The panel frame (AppKit) for a scale: grown around the centre, never past the display's edge.
     private func frame(scale: Double) -> CGRect {
         guard let display else { return .zero }
-        let box = TabsOnly.dropBox(display: display)
+        let box = TabsOnly.dropBox(display: display, side: side)
         let grown = ScreenRect(x: box.midX - box.width * scale / 2, y: box.midY - box.height * scale / 2,
                                width: box.width * scale, height: box.height * scale)
         return Coordinates.flipped(grown.movedInside(display.frame), primaryHeight: primaryHeight).cgRect
@@ -40,7 +44,7 @@ final class DropBoxController {
 
     func show(on display: DisplayInfo, primaryHeight: Double, highlighted hot: Bool) {
         generation += 1
-        let panel = self.panel ?? Self.makePanel()
+        let panel = self.panel ?? Self.makePanel(side: side)
         self.panel = panel
         self.display = display
         self.primaryHeight = primaryHeight
@@ -99,6 +103,8 @@ final class DropBoxController {
     }
 
     func hide() {
+        // Called on every drag step: a fade already under way is not started again.
+        guard shown else { return }
         shown = false
         guard let panel, panel.isVisible else { return }
         let current = generation
@@ -121,8 +127,9 @@ final class DropBoxController {
 extension DropBoxController {
     /// One panel for the app's lifetime, drawn once while still off screen (its backing store and
     /// vibrancy ready), so the first fade-in is one smooth motion, not a shape and then its blur.
-    fileprivate static func makePanel() -> DropBoxPanel {
+    fileprivate static func makePanel(side: ShelfSide) -> DropBoxPanel {
         let panel = DropBoxPanel()
+        panel.surface.setSide(side)
         panel.alphaValue = 0
         panel.contentView?.layoutSubtreeIfNeeded()
         panel.displayIfNeeded()
@@ -163,6 +170,15 @@ private final class DropBoxView: NSView {
     private var lit = false
     private static let radius: CGFloat = 20
 
+    /// The sidebar symbol shows the edge the tab will stand at.
+    func setSide(_ side: ShelfSide) {
+        let configuration = NSImage.SymbolConfiguration(pointSize: 24, weight: .medium)
+        symbol.image = (NSImage(systemSymbolName: side.outerEdgeIsLeft ? "sidebar.left" : "sidebar.right", accessibilityDescription: nil)
+            ?? NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: nil))?
+            .withSymbolConfiguration(configuration)
+        setAccessibilityHelp("Release the window here and it waits behind a tab at the \(side.outerEdgeIsLeft ? "left" : "right") edge.")
+    }
+
     override init(frame: NSRect) {
         super.init(frame: frame)
         // Shaped like a macOS 27 window (20 pt corners, MACOS.md fact 164).
@@ -176,10 +192,7 @@ private final class DropBoxView: NSView {
         fill.alphaValue = 0
         face.addSubview(fill)
 
-        let configuration = NSImage.SymbolConfiguration(pointSize: 24, weight: .medium)
-        symbol.image = (NSImage(systemSymbolName: "sidebar.left", accessibilityDescription: nil)
-            ?? NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: nil))?
-            .withSymbolConfiguration(configuration)
+        setSide(.left)
         symbol.imageScaling = .scaleProportionallyUpOrDown
         face.addSubview(symbol)
 
@@ -200,7 +213,6 @@ private final class DropBoxView: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("Put in Tab")
-        setAccessibilityHelp("Release the window here and it waits behind a tab at the left edge.")
         NotificationCenter.default.addObserver(self, selector: #selector(colorsChanged),
                                                name: NSColor.systemColorsDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(colorsChanged),

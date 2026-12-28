@@ -182,27 +182,3 @@ struct TabLaneTests {
         #expect(TabLane.blockedRanges(lane: lane, windows: [inside, far]) == [(-1000.0)...(-700.0)])
     }
 }
-
-@Suite("Tab band")
-struct TabBandTests {
-    @Test func unpinnedTabsStandCentredInTheBand() {
-        let strip = ScreenRect(x: 0, y: 0, width: 600, height: 1600)
-        let display = ScreenRect(x: 0, y: 0, width: 3000, height: 1600)
-        let band = TabLane.tabBand(strip: strip, allBehindTabs: false)
-        #expect(abs(band.midY - strip.midY) < 0.5 && band.height < strip.height)
-        let wide = ShelfStrip.Card(minimum: ScreenSize(width: 700, height: 300))
-        let slots = (0..<3).map { _ in ShelfStrip.Slot(cards: [wide], top: nil) }
-        let r = ShelfStrip.place(strip: strip, side: .left, visible: display, canHide: true, slots: slots)
-        let tabs = r.map { $0[0].hit }
-        #expect(tabs.allSatisfy { $0.minY >= band.minY - 1 && $0.maxY <= band.maxY + 1 })
-        let middle = (tabs.map(\.minY).min()! + tabs.map(\.maxY).max()!) / 2
-        #expect(abs(middle - strip.midY) < 2)
-        // The parts leave a gap to the band and are never shorter than 160 pt.
-        let parts = TabLane.shelfParts(strip: strip, band: band)
-        #expect(parts.count == 2 && parts.allSatisfy { $0.height >= TabLane.minShelfPart })
-        #expect(abs(band.minY - parts[0].maxY - LayoutEngine.gap) < 0.01)
-        // A strip too short for two parts has fewer, or none.
-        let short = ScreenRect(x: 0, y: 0, width: 600, height: 400)
-        #expect(TabLane.shelfParts(strip: short, band: TabLane.tabBand(strip: short, allBehindTabs: false)).isEmpty)
-    }
-}

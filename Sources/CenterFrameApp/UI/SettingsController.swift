@@ -153,8 +153,8 @@ final class SettingsController {
         return layout.frameSize.height
     }
 
-    /// The MacBook's height (what "use MacBook height" gives), nil while never measured.
-    var macBookFrameHeight: Double? { model.config.builtInReference?.visibleSize.height }
+    /// The MacBook's height on `display` (what "use MacBook height" gives), nil while never measured.
+    func macBookFrameHeight(on display: DisplayInfo) -> Double? { model.config.builtInReference?.size(on: display).height }
 
     /// "Frame on the MacBook" (off: tabs only, left).
     var frameOnMacBook: Bool { model.config.builtInFrame }

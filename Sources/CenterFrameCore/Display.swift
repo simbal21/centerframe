@@ -69,17 +69,51 @@ public struct DisplayInfo: Equatable, Sendable {
     public var frame: ScreenRect
     /// Bounds minus menu bar and Dock, in points.
     public var visibleFrame: ScreenRect
+    /// The panel's size in millimetres as the display reports it (`CGDisplayScreenSize`), as
+    /// reported: `pointsPerMillimetre` decides whether it can be believed.
+    public var physicalSize: ScreenSize?
 
-    public init(identity: DisplayIdentity, isBuiltIn: Bool, frame: ScreenRect, visibleFrame: ScreenRect) {
+    public init(identity: DisplayIdentity, isBuiltIn: Bool, frame: ScreenRect, visibleFrame: ScreenRect, physicalSize: ScreenSize? = nil) {
+        self.physicalSize = physicalSize
         self.identity = identity
         self.isBuiltIn = isBuiltIn
         self.frame = frame
         self.visibleFrame = visibleFrame
     }
 
+    /// How many points one millimetre of the panel shows at the current scaling; nil when the
+    /// display reports no believable size.
+    var pointsPerMillimetre: Double? {
+        physicalSize.flatMap { PhysicalScale.pointsPerMillimetre(points: frame.size, millimetres: $0, nativePixels: identity.pixelSize) }
+    }
+
     /// Height of the menu bar strip at the top of this display (0 if hidden).
     var menuBarInset: Double {
         max(0, visibleFrame.minY - frame.minY)
+    }
+}
+
+/// Points per millimetre of a panel, so the frame is as large on the desk as the MacBook's screen
+/// whatever scaling either display uses (SPEC §3 "Frame size").
+public enum PhysicalScale {
+    /// Panels CenterFrame believes: the long side between a small laptop and a big TV.
+    static let believableLongSide: ClosedRange<Double> = 200...2500
+    /// macOS assumes 72 dpi for a display that reports no size: that ratio is a guess, not a measurement.
+    static let assumedPerMillimetre: Double = 72 / 25.4
+
+    /// Measured along the long side (whole centimetres in the display's own data weigh least
+    /// there, and it does not matter whether a turned display reports its size turned). nil for a
+    /// size that is missing, out of range, of another shape than the picture (some displays report
+    /// only their aspect ratio) or macOS' 72 dpi guess.
+    static func pointsPerMillimetre(points: ScreenSize, millimetres: ScreenSize, nativePixels: ScreenSize) -> Double? {
+        let long = max(points.width, points.height), short = min(points.width, points.height)
+        let longMM = max(millimetres.width, millimetres.height), shortMM = min(millimetres.width, millimetres.height)
+        guard long.isFinite, short > 0, shortMM > 0, believableLongSide.contains(longMM),
+              abs((long / short) / (longMM / shortMM) - 1) <= 0.1 else { return nil }
+        for side in [long, max(nativePixels.width, nativePixels.height)] where abs(side / longMM / assumedPerMillimetre - 1) < 0.001 {
+            return nil
+        }
+        return long / longMM
     }
 }
 

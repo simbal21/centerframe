@@ -2,5 +2,5 @@
 /// Info.plist, so this is the one place it is set.
 public enum CenterFrameInfo {
     public static let name = "CenterFrame"
-    public static let version = "1.0"
+    public static let version = "1.1"
 }

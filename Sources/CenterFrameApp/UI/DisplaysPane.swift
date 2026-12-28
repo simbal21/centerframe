@@ -286,7 +286,7 @@ private final class MonitorDetail: DisplayDetail {
     /// The frame height shown now: the override, else the frame's real height, else the MacBook's.
     private var shownHeight: Double {
         let range = settings.heightRange(of: display)
-        let value = settings.heightOverride(of: display) ?? settings.frameHeight(of: display) ?? settings.macBookFrameHeight ?? range.lowerBound
+        let value = settings.heightOverride(of: display) ?? settings.frameHeight(of: display) ?? settings.macBookFrameHeight(on: display) ?? range.lowerBound
         return min(max(value, range.lowerBound), range.upperBound)
     }
 
@@ -307,7 +307,7 @@ private final class MonitorDetail: DisplayDetail {
             heightValue.stringValue = "\(Int(shown.rounded()))"
             useMacBookHeight.state = override == nil ? .on : .off
         }
-        useMacBookHeight.title = settings.macBookFrameHeight.map { "Use MacBook height (\(Int($0.rounded())))" } ?? "Use MacBook height"
+        useMacBookHeight.title = settings.macBookFrameHeight(on: display).map { "Use MacBook height (\(Int($0.rounded())))" } ?? "Use MacBook height"
 
         if let text = settings.problem(of: display) {
             problem.set(text, symbol: "exclamationmark.triangle.fill", tint: .systemOrange)

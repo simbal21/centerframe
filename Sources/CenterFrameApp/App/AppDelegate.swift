@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shelves.animator = WindowAnimator()
         drag = DragController(model: model, overlay: overlay, worker: worker)
         drag.shelves = shelves
+        overlay.outlined = { [weak self] zones, display in self?.shelves.outlined(zones, on: display) ?? zones }
         // A reload or reset of the config file can switch focus mode too: the icon follows.
         model.onProfilesChanged = { [weak self] in
             self?.shelves.layoutAll()

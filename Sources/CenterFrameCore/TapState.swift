@@ -18,19 +18,24 @@ public struct DragSnapshot: Equatable, Sendable {
     public var down: ScreenPoint
     /// All connected displays.
     public var displays: [DisplayInfo]
-    /// The zones of each display (by identity key) the detent and F3 act on: managed, not tabs
-    /// only, with a valid layout. Displays missing here are left alone.
+    /// The zones of each display (by identity key) F3 acts on: managed, not tabs only, with a valid
+    /// layout. Displays missing here are left alone.
     public var zones: [String: [Zone]]
+    /// The lines the detent holds edges on, where they differ from the zones' (a shelf beside its
+    /// tab lane).
+    public var lines: [String: [Zone]]
     /// macOS' own edge tiling is on: CenterFrame steps aside at the very screen edge.
     public var edgeTilingIsOn: Bool
 
     public init(gesture: Gesture? = nil, tracking: Bool = false, down: ScreenPoint = ScreenPoint(x: 0, y: 0),
-                displays: [DisplayInfo] = [], zones: [String: [Zone]] = [:], edgeTilingIsOn: Bool = false) {
+                displays: [DisplayInfo] = [], zones: [String: [Zone]] = [:],
+                lines: [String: [Zone]] = [:], edgeTilingIsOn: Bool = false) {
         self.gesture = gesture
         self.tracking = tracking
         self.down = down
         self.displays = displays
         self.zones = zones
+        self.lines = lines
         self.edgeTilingIsOn = edgeTilingIsOn
     }
 
@@ -54,7 +59,7 @@ public struct DragSnapshot: Equatable, Sendable {
         }
         if isMove, option { return nil }
         guard let display = Displays.display(at: cursor, in: displays),
-              let zones = zones[display.identity.key] else { return nil }
+              let zones = lines[display.identity.key] ?? zones[display.identity.key] else { return nil }
         // At the very screen edge with macOS' edge tiling on, CenterFrame steps aside, as the
         // lines do (SPEC §4).
         if isMove, macOSTiles(at: cursor, on: display) { return nil }

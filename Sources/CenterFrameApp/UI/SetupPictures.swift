@@ -57,10 +57,15 @@ final class SetupPicture: NSView, FillsWidth {
             let desk = menuBar(screen)
             // The frame: MacBook-sized, in the middle; a window fills it.
             let frame = NSRect(x: desk.midX - desk.width * 0.21, y: desk.minY + 6, width: desk.width * 0.42, height: desk.height - 12)
-            let shelfLeft = NSRect(x: desk.minX + 6, y: frame.minY, width: frame.minX - desk.minX - 12, height: frame.height)
-            let shelfRight = NSRect(x: frame.maxX + 6, y: frame.minY, width: desk.maxX - frame.maxX - 12, height: frame.height)
+            let shelfLeft = NSRect(x: desk.minX + 9, y: frame.minY, width: frame.minX - desk.minX - 15, height: frame.height)
+            let shelfRight = NSRect(x: frame.maxX + 6, y: frame.minY, width: desk.maxX - frame.maxX - 15, height: frame.height)
             for strip in [shelfLeft, shelfRight] { zone(strip) }
-            // Shelf windows: 4:3, flush with the outer edge, stacked from the top.
+            // Tabs in the middle of the outer edges; the shelves stand beside them.
+            NSColor.white.withAlphaComponent(isDark ? 0.45 : 0.8).setFill()
+            for x in [desk.minX + 2, desk.maxX - 6] {
+                NSBezierPath(roundedRect: NSRect(x: x, y: desk.midY - 7, width: 4, height: 14), xRadius: 1.5, yRadius: 1.5).fill()
+            }
+            // Shelf windows: 4:3, the shelf's width, stacked from the top.
             let w = shelfLeft.width - 4, h = w * 0.75
             miniWindow(NSRect(x: shelfLeft.minX + 2, y: shelfLeft.maxY - 2 - h, width: w, height: h), accent: .systemOrange)
             miniWindow(NSRect(x: shelfLeft.minX + 2, y: shelfLeft.maxY - 6 - 2 * h, width: w, height: h), accent: .systemGreen)

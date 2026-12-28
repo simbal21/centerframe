@@ -52,11 +52,11 @@ public enum LayoutEngine {
     /// Side zones narrower than this are left out: too small for a useful window.
     static let minimumSideZoneWidth: Double = 160
 
-    /// The configured frame size before clamping to the monitor: the MacBook's screen minus its
-    /// menu bar, with the height override applied.
-    static func requestedFrameSize(profile: MonitorProfile, builtIn: BuiltInReference?) -> Result<ScreenSize, LayoutProblem> {
+    /// The configured frame size before clamping to the monitor: as large on the desk as the
+    /// MacBook's screen minus its menu bar, with the height override applied.
+    static func requestedFrameSize(profile: MonitorProfile, display: DisplayInfo, builtIn: BuiltInReference?) -> Result<ScreenSize, LayoutProblem> {
         guard let builtIn else { return .failure(.noBuiltInReference) }
-        var size = builtIn.visibleSize
+        var size = builtIn.size(on: display)
         if let h = profile.heightOverride, h.isFinite, h > 0 { size.height = h }
         return .success(size)
     }
@@ -66,7 +66,7 @@ public enum LayoutEngine {
     /// height) where at least `minimumSideZoneWidth` is left.
     public static func layout(profile: MonitorProfile, display: DisplayInfo, builtIn: BuiltInReference?) -> Result<LayoutResult, LayoutProblem> {
         let requested: ScreenSize
-        switch requestedFrameSize(profile: profile, builtIn: builtIn) {
+        switch requestedFrameSize(profile: profile, display: display, builtIn: builtIn) {
         case let .success(s): requested = s
         case let .failure(p): return .failure(p)
         }

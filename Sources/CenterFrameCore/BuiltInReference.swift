@@ -8,26 +8,38 @@ public struct BuiltInReference: Equatable, Sendable, Codable {
     public var visibleSize: ScreenSize
     /// Full display size in points when captured. A different value means the scaling changed.
     public var displaySize: ScreenSize
+    /// Points per millimetre of the MacBook's screen when captured; nil when unknown (a file from
+    /// before 2026-12-28 until the next capture): the frame then takes the MacBook's size in points.
+    public var pointsPerMillimetre: Double?
 
-    public init(visibleSize: ScreenSize, displaySize: ScreenSize) {
+    public init(visibleSize: ScreenSize, displaySize: ScreenSize, pointsPerMillimetre: Double? = nil) {
         self.visibleSize = visibleSize
         self.displaySize = displaySize
+        self.pointsPerMillimetre = pointsPerMillimetre
+    }
+
+    /// The size on `display`, in its points, that is as large on the desk as the MacBook's usable
+    /// screen; the same number of points where either physical size is unknown.
+    public func size(on display: DisplayInfo) -> ScreenSize {
+        guard !display.isBuiltIn, let own = pointsPerMillimetre, own.isFinite, own > 0, let there = display.pointsPerMillimetre else { return visibleSize }
+        let scale = there / own
+        return ScreenSize(width: (visibleSize.width * scale).rounded(), height: (visibleSize.height * scale).rounded())
     }
 
     /// Captures the reference from the current built-in display.
     public init?(builtIn display: DisplayInfo) {
         guard display.isBuiltIn, !display.frame.isEmpty else { return nil }
         let size = ScreenSize(width: display.frame.width, height: display.frame.height - display.menuBarInset)
-        self.init(visibleSize: size, displaySize: display.frame.size)
+        self.init(visibleSize: size, displaySize: display.frame.size, pointsPerMillimetre: display.pointsPerMillimetre)
     }
 
     /// True if the built-in display's scaling changed since this reference was captured.
-    /// Menu bar and Dock changes do not count.
+    /// Menu bar and Dock changes do not count. Also true while its physical size is still missing.
     public func needsUpdate(from display: DisplayInfo) -> Bool {
-        display.isBuiltIn && display.frame.size != displaySize
+        display.isBuiltIn && (display.frame.size != displaySize || (pointsPerMillimetre == nil && display.pointsPerMillimetre != nil))
     }
 
-    private enum CodingKeys: String, CodingKey { case visibleSize, displaySize }
+    private enum CodingKeys: String, CodingKey { case visibleSize, displaySize, pointsPerMillimetre }
 }
 
 /// Default-scaling measurements of MacBook models, for setting CenterFrame up while the lid is
@@ -45,9 +57,13 @@ public enum BuiltInPreset: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Both models: 254 pixels per inch, two pixels a point at the default scaling.
+    private static let defaultPointsPerMillimetre: Double = 254 / 2 / 25.4
+
     public var reference: BuiltInReference {
         let s = specs
         return BuiltInReference(visibleSize: ScreenSize(width: s.points.width, height: s.points.height - s.menuBar),
-                                displaySize: s.points)
+                                displaySize: s.points,
+                                pointsPerMillimetre: Self.defaultPointsPerMillimetre)
     }
 }

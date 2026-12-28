@@ -31,7 +31,7 @@ final class DragController {
         /// Where the window ends up.
         let rect: ScreenRect
         let kind: Kind
-        /// Released in the tab band of a side zone: the window becomes a tab (SPEC §6).
+        /// Released in a monitor's drop box: the window becomes a tab (SPEC §6).
         var asTab = false
     }
 
@@ -39,7 +39,6 @@ final class DragController {
     struct OverlayState: Equatable {
         let displayKey: String
         let highlighted: ZoneID?
-        let bandHot: Bool
     }
 
     /// Escape cancels a snap.
@@ -98,8 +97,8 @@ final class DragController {
 
     /// Side zones are shelves; set by the app delegate.
     var shelves: ShelfController?
-    /// The MacBook's drop box while a window is dragged on it (SPEC §11).
-    let dropBox = DropBoxController()
+    /// The drop boxes while a window is dragged (SPEC §4, §11), one per side.
+    let dropBoxes: [ShelfSide: DropBoxController] = [.left: DropBoxController(side: .left), .right: DropBoxController(side: .right)]
     /// Whether a window is being moved, on every drag step; the tab lanes step aside meanwhile.
     var onWindowMove: ((Bool) -> Void)?
 
@@ -253,7 +252,7 @@ final class DragController {
     /// Stacks (SPEC §6) happen on purpose only: the cursor held still on a shelved window's title-bar
     /// band for a moment shows the stack ring; only then does a drop stack.
     private func updateStackCandidate() {
-        guard let shelves, let hit, tracker.isMoving, !modifiers.contains(.command),
+        guard let shelves, let hit, tracker.isMoving, !modifiers.contains(.command), target?.asTab != true,
               let id = stackBandTarget(at: cursor, excluding: hit.id, shelves: shelves) else {
             cancelStackCandidate()
             return
@@ -397,12 +396,14 @@ final class DragController {
             DetentTap.shared.publish(DragSnapshot(down: downPoint))
             return
         }
-        var zones: [String: [Zone]] = [:]
+        var zones: [String: [Zone]] = [:], drawn: [String: [Zone]] = [:]
         for display in model.displays where !model.isTabsOnly(display) {
-            if case let .success(layout)? = model.layout(for: display) { zones[display.identity.key] = layout.zones }
+            guard case let .success(layout)? = model.layout(for: display) else { continue }
+            zones[display.identity.key] = layout.zones
+            drawn[display.identity.key] = lines(layout, on: display)
         }
         DetentTap.shared.publish(DragSnapshot(gesture: gesture, tracking: tracking, down: downPoint, displays: model.displays,
-                                              zones: zones, edgeTilingIsOn: model.edgeTilingIsOn))
+                                              zones: zones, lines: drawn, edgeTilingIsOn: model.edgeTilingIsOn))
     }
 
     /// Whether macOS' own edge tiling acts at `cursor`: it is on and the cursor is at the very
@@ -440,7 +441,7 @@ final class DragController {
         liveFrame = nil
         restoreOutside = nil
         clearTarget()
-        dropBox.hide()
+        hideDropBoxes()
         reportWindowMove(false)
     }
 

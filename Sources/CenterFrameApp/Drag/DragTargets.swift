@@ -2,7 +2,7 @@ import AppKit
 import CenterFrameCore
 
 /// What a drop would do while the window is still moving, and the lines that show it (SPEC §4
-/// "Lines"); on the MacBook the drop box (SPEC §11). Only the cursor decides the zone.
+/// "Lines"), and the drop boxes for tabs (SPEC §4, §11). Only the cursor decides the zone.
 extension DragController {
     func updateTarget() {
         updateTargetCore()
@@ -24,16 +24,38 @@ extension DragController {
             && shelves?.canHideTabs(on: display) == true
     }
 
-    /// The MacBook's drop box (SPEC §11): shown while a window is moved with the cursor anywhere on
-    /// a display where it applies (maintainer, 2026-11-05: "when you drag a window at all"); highlighted
-    /// while the cursor is in it.
+    /// The sides of `display` with a drop box now: the left on the MacBook (`dropBoxApplies`), each
+    /// side with a shelf on a monitor (maintainer, 2026-12-28: tabs on the monitor as on the MacBook).
+    func dropBoxSides(on display: DisplayInfo) -> [ShelfSide] {
+        dropBoxApplies(display) ? [.left] : shelves?.dropBoxSides(on: display) ?? []
+    }
+
+    /// The side whose drop box the cursor is in.
+    func dropBoxUnderCursor(on display: DisplayInfo) -> ShelfSide? {
+        dropBoxSides(on: display).first { TabsOnly.isOverDropBox(cursor, display: display, side: $0) }
+    }
+
+    /// The drop boxes (SPEC §4, §11): shown while a window is moved with the cursor anywhere on
+    /// a display where they apply (maintainer, 2026-11-05: "when you drag a window at all"); highlighted
+    /// while the cursor is in one.
     func syncDropBox() {
         guard tracker.isMoving, !modifiers.contains(.command), !modifiers.contains(.option),
-              let display = Displays.display(at: cursor, in: model.displays), dropBoxApplies(display) else {
-            dropBox.hide()
+              let display = Displays.display(at: cursor, in: model.displays) else {
+            hideDropBoxes()
             return
         }
-        dropBox.show(on: display, primaryHeight: model.primaryHeight, highlighted: TabsOnly.isOverDropBox(cursor, display: display))
+        let sides = dropBoxSides(on: display), hot = dropBoxUnderCursor(on: display)
+        for (side, box) in dropBoxes {
+            if sides.contains(side) {
+                box.show(on: display, primaryHeight: model.primaryHeight, highlighted: side == hot)
+            } else {
+                box.hide()
+            }
+        }
+    }
+
+    func hideDropBoxes() {
+        for box in dropBoxes.values { box.hide() }
     }
 
     /// A move on a "tabs only" display: released in the drop box the window becomes a tab;
@@ -70,9 +92,9 @@ extension DragController {
         // The drop box reaches to the very screen edge, where macOS' edge tiling also acts; the box
         // wins there (the user is clearly aiming at it). Only the settle time after the drop
         // differs (see `mouseUp`).
-        let inDropBox = dropBoxApplies(display) && TabsOnly.isOverDropBox(cursor, display: display)
+        let boxSide = dropBoxUnderCursor(on: display)
         if modifiers.contains(.option)
-            || (!inDropBox && macOSTilesAt(cursor, on: display)) {
+            || (boxSide == nil && macOSTilesAt(cursor, on: display)) {
             clearTarget()
             return
         }
@@ -92,6 +114,12 @@ extension DragController {
             return
         }
 
+        // In a drop box: let go there, the window becomes a tab of that side.
+        if let boxSide, let zone = layout.zone(boxSide.zone) {
+            target = Target(display: display, zone: zone, rect: zone.rect, kind: .keepSize, asTab: true)
+            show(display: display, zones: layout.zones, highlighted: nil)
+            return
+        }
         // Only the mouse decides: the zone under the cursor, never where the window is.
         let zone = Snapping.zone(at: cursor, in: layout.zones)
         if let zone, fillOnDrop {
@@ -99,19 +127,10 @@ extension DragController {
             target = Target(display: display, zone: zone, rect: zone.rect, kind: .fill)
         } else {
             // Keep size and place; only edges close to a zone line dock to it.
-            let docked = Snapping.dockPlacement(window: live, lines: layout.zones).alignedToPoints()
+            let docked = Snapping.dockPlacement(window: live, lines: lines(layout, on: display)).alignedToPoints()
             target = Target(display: display, zone: zone, rect: docked, kind: .keepSize)
         }
-        // The tab band in the middle of a side zone: let go there, the window becomes a tab.
-        let bands = shelves?.bands(on: display) ?? [:]
-        let hotSide = zone.flatMap { ShelfSide(zone: $0.id) }
-        let hot = hotSide.flatMap { bands[$0] }?.contains(cursor) ?? false
-        target?.asTab = hot
-        let overlayBands = bands.map { side, rect in
-            OverlayController.Band(rect: rect, lane: TabLane.lane(strip: rect, side: side, display: display.visibleFrame),
-                                   hot: side == hotSide && hot)
-        }.sorted { $0.rect.minX < $1.rect.minX } // fixed order: each band keeps its view
-        show(display: display, zones: layout.zones, highlighted: zone?.id, bands: overlayBands, bandHot: hot)
+        show(display: display, zones: layout.zones, highlighted: zone?.id)
     }
 
     /// While a window is resized on a managed monitor: show the lines, and where the moved
@@ -123,19 +142,25 @@ extension DragController {
             clearTarget()
             return
         }
-        let rect = Snapping.resizePlacement(start: start, current: live, zones: layout.zones).alignedToPoints()
+        let lines = lines(layout, on: display)
+        let rect = Snapping.resizePlacement(start: start, current: live, zones: lines).alignedToPoints()
         target = Target(display: display, zone: nil, rect: rect, kind: .resize)
         // Show which line the edge will stick to on release: that zone is drawn stronger.
-        let snapZone = Snapping.resizeTargetZone(start: start, current: live, zones: layout.zones)
+        let snapZone = Snapping.resizeTargetZone(start: start, current: live, zones: lines)
         show(display: display, zones: layout.zones, highlighted: snapZone?.id)
     }
 
+    /// The lines edges stick to: the zones as they are drawn (a shelf beside its tab lane).
+    func lines(_ layout: LayoutResult, on display: DisplayInfo) -> [Zone] {
+        shelves?.outlined(layout.zones, on: display) ?? layout.zones
+    }
+
     /// Draws only when something visible changed.
-    func show(display: DisplayInfo, zones: [Zone], highlighted: ZoneID?, bands: [OverlayController.Band] = [], bandHot: Bool = false) {
-        let state = OverlayState(displayKey: display.identity.key, highlighted: highlighted, bandHot: bandHot)
+    func show(display: DisplayInfo, zones: [Zone], highlighted: ZoneID?) {
+        let state = OverlayState(displayKey: display.identity.key, highlighted: highlighted)
         guard state != shown else { return }
         shown = state
-        overlay.show(display: display, zones: zones, highlighted: highlighted, bands: bands)
+        overlay.show(display: display, zones: zones, highlighted: highlighted)
     }
 
     func clearTarget() {

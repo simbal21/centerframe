@@ -270,6 +270,9 @@ final class ShelfController {
             shelved[id]?.carriedFrom = nil
             // Out of a tab there: that is over, or the old lane would wait for it to go back.
             endReveal(old, id)
+        } else if asTab || isTabsOnly(key) {
+            // Out of its tab here (pinned or hovered) and dropped into the drop box: it goes back in.
+            endReveal(key, id)
         }
         let left = book.park(ShelfMember(window: id, pid: window.pid, size: size), on: key, at: index)
         let here = WindowServer.bounds(of: id)?.minY
@@ -351,7 +354,7 @@ final class ShelfController {
         }
         // Its size there from now on; it stays where it is, and only neighbours it now overlaps
         // move aside.
-        shelved[id]?.shelfSize = shelfSize(frame.size, at: frame, on: key)
+        shelved[id]?.shelfSize = shelfSize(frame.size, on: key)
         // The slot keeps its top where the user left it: a stack's top is its first card's, so a
         // card further down counts back by its cascade step.
         if shelved[id]?.tab == nil, let slot = book.slots(of: key).first(where: { $0.contains { $0.window == id } }),

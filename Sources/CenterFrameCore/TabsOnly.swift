@@ -33,21 +33,21 @@ public enum TabsOnly {
     /// doesn't tile the window at the same time.
     public static let edgeTilingWait: Double = 0.45
 
-    /// The box: at the left edge of the usable area (beside a Dock on the left, never over it),
-    /// vertically centred in it.
-    public static func dropBox(display: DisplayInfo) -> ScreenRect {
+    /// The box: at the outer edge of the usable area (beside a Dock there, never over it),
+    /// vertically centred in it. The MacBook has one on the left, a monitor one per side zone.
+    public static func dropBox(display: DisplayInfo, side: ShelfSide = .left) -> ScreenRect {
         let v = display.visibleFrame
-        return ScreenRect(x: v.minX + dropBoxMargin, y: v.midY - dropBoxSize.height / 2,
+        return ScreenRect(x: side.outerEdgeIsLeft ? v.minX + dropBoxMargin : v.maxX - dropBoxMargin - dropBoxSize.width, y: v.midY - dropBoxSize.height / 2,
                           width: dropBoxSize.width, height: dropBoxSize.height).alignedToPoints()
     }
 
     /// Whether a release at `point` lands in the box: the box plus `dropBoxReach`, reaching to
-    /// the display's edge on the left (a cursor pushed against the edge still counts).
-    public static func isOverDropBox(_ point: ScreenPoint, display: DisplayInfo) -> Bool {
-        let box = dropBox(display: display)
-        let reach = ScreenRect(x: display.frame.minX, y: box.minY - dropBoxReach,
-                               width: box.maxX + dropBoxReach - display.frame.minX,
-                               height: box.height + 2 * dropBoxReach)
+    /// the display's edge on its side (a cursor pushed against the edge still counts).
+    public static func isOverDropBox(_ point: ScreenPoint, display: DisplayInfo, side: ShelfSide = .left) -> Bool {
+        let box = dropBox(display: display, side: side)
+        let minX = side.outerEdgeIsLeft ? display.frame.minX : box.minX - dropBoxReach
+        let maxX = side.outerEdgeIsLeft ? box.maxX + dropBoxReach : display.frame.maxX
+        let reach = ScreenRect(x: minX, y: box.minY - dropBoxReach, width: maxX - minX, height: box.height + 2 * dropBoxReach)
         return reach.contains(point)
     }
 

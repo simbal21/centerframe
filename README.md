@@ -4,7 +4,7 @@
 
 **Big monitor. Laptop focus.**
 
-CenterFrame puts a frame exactly the size of your MacBook's screen in the middle of your external monitor. You work there at the size you are used to. Everything else goes aside: onto a shelf next to the frame, or behind a tab at the screen edge.
+CenterFrame puts a frame exactly the size of your MacBook's screen in the middle of your external monitor. The size is measured in millimetres, so it stays the same whatever scaling you pick. You work there at the size you are used to. Everything else goes aside: onto a shelf next to the frame, or behind a tab at the screen edge.
 
 Without a monitor, the tabs work on the MacBook alone.
 
@@ -21,7 +21,7 @@ Free. Open source. No network code.
 | **Frame** | A MacBook-sized area in the middle of the monitor. **F3** fills it with the front window. |
 | **F3 again** | Sends that window to the MacBook, and back. |
 | **Shelves** | Park windows beside the frame. They stay real, visible windows, only smaller. |
-| **Tabs** | Drop a window at the screen edge and it waits behind a tab. Point at the tab to bring it back, click to keep it out. |
+| **Tabs** | Drop a window on the box at the screen edge and it waits behind a tab. Point at the tab to bring it back, click to keep it out. |
 
 ## Why not Stage Manager or a tiling tool?
 

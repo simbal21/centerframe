@@ -43,7 +43,7 @@ public struct ShelfRecord: Codable, Equatable, Sendable {
     /// meanwhile, it is an ordinary window (SPEC §9 "Record, relaunch"). nil: not brought back by
     /// quitting (also every record of an older version).
     public var returnedOnQuit: ScreenRect?
-    /// Dropped into the tab band: it stays behind a tab whatever the column would do (SPEC §6).
+    /// Dropped into a monitor's drop box: it stays behind a tab whatever the column would do (SPEC §6).
     /// nil: not (also every record of an older version).
     public var asTab: Bool?
 
